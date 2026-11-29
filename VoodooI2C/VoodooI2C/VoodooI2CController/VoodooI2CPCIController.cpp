@@ -105,6 +105,12 @@ bool VoodooI2CPCIController::start(IOService* provider) {
 
     skylakeLPSSResetHack();
 
+    /* Diagnostic: expose controller state in ioreg */
+    setProperty("VI2C-pci-cmd", (UInt64)physical_device.pci_device->configRead16(kIOPCIConfigCommand), 32);
+    setProperty("VI2C-pci-bar0", (UInt64)physical_device.pci_device->configRead32(kIOPCIConfigBaseAddress0), 32);
+    setProperty("VI2C-ctl-comp-type", (UInt64)readRegister(0xfc /* DW_IC_COMP_TYPE */), 32);
+    setProperty("VI2C-ctl-lpss-reset", (UInt64)readRegister(LPSS_PRIV + LPSS_PRIV_RESETS), 32);
+
     if (publishNub() != kIOReturnSuccess) {
         IOLog("%s::%s Could not publish nub\n", getName(), physical_device.name);
         return false;
