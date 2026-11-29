@@ -16,7 +16,7 @@
 #define super IOService
 
 /* Diagnostic: publish driver progress on the provider nub so it is visible in ioreg. */
-#define VI2C_DIAG(key, val) do { if (nub) nub->setProperty(key, (UInt64)(val), 32); } while (0)
+#define VI2C_DIAG(key, val) (nub ? (void)nub->setProperty(key, (UInt64)(val), 32) : (void)0)
 
 OSDefineMetaClassAndStructors(VoodooI2CControllerDriver, IOService);
 
