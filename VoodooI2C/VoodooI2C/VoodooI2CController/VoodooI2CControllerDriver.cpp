@@ -384,6 +384,7 @@ IOReturn VoodooI2CControllerDriver::prepareTransferI2C(VoodooI2CControllerBusMes
 
     if (sleep == THREAD_TIMED_OUT) {
         IOLog("%s::%s Timeout waiting for bus to accept transfer request\n", getName(), bus_device.name);
+        VI2C_DIAG("VI2C-xfer-timeout", ++diag_timeout);
         initialiseBus();
         return kIOReturnTimeout;
     }
@@ -398,13 +399,20 @@ IOReturn VoodooI2CControllerDriver::prepareTransferI2C(VoodooI2CControllerBusMes
      */
     toggleBusState(kVoodooI2CStateOff);
 
-    if (bus_device.message_error)
+    if (bus_device.message_error) {
+        VI2C_DIAG("VI2C-xfer-msgerr", ++diag_msgerr);
         return kIOReturnError;
+    }
 
-    if (!bus_device.command_error)
+    if (!bus_device.command_error) {
+        if ((++diag_ok & 0xF) == 1)
+            VI2C_DIAG("VI2C-xfer-ok", diag_ok);
         return kIOReturnSuccess;
+    }
 
     if (bus_device.command_error == DW_IC_ERR_TX_ABRT) {
+        VI2C_DIAG("VI2C-xfer-abort", ++diag_abort);
+        VI2C_DIAG("VI2C-xfer-abort-src", bus_device.abort_source);
         handleAbortI2C();
         return kIOReturnError;
     }

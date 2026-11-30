@@ -151,6 +151,11 @@ class EXPORT VoodooI2CControllerDriver : public IOService {
     IOLock* i2c_bus_lock = nullptr;
     bool is_interrupt_registered = false;
 
+    UInt32 diag_ok = 0;
+    UInt32 diag_timeout = 0;
+    UInt32 diag_msgerr = 0;
+    UInt32 diag_abort = 0;
+
     /* Request a 32-bit value property from this service or any parent in the
      * IOService tree.
      * @key Property name to lookup in IOService tree.

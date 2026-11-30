@@ -1,0 +1,47 @@
+--- a/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.cpp	2026-11-29 17:25:41.089180098 -0800
++++ b/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.cpp	2026-11-29 17:25:41.160437737 -0800
+@@ -384,6 +384,7 @@
+ 
+     if (sleep == THREAD_TIMED_OUT) {
+         IOLog("%s::%s Timeout waiting for bus to accept transfer request\n", getName(), bus_device.name);
++        VI2C_DIAG("VI2C-xfer-timeout", ++diag_timeout);
+         initialiseBus();
+         return kIOReturnTimeout;
+     }
+@@ -398,13 +399,20 @@
+      */
+     toggleBusState(kVoodooI2CStateOff);
+ 
+-    if (bus_device.message_error)
++    if (bus_device.message_error) {
++        VI2C_DIAG("VI2C-xfer-msgerr", ++diag_msgerr);
+         return kIOReturnError;
++    }
+ 
+-    if (!bus_device.command_error)
++    if (!bus_device.command_error) {
++        if ((++diag_ok & 0xF) == 1)
++            VI2C_DIAG("VI2C-xfer-ok", diag_ok);
+         return kIOReturnSuccess;
++    }
+ 
+     if (bus_device.command_error == DW_IC_ERR_TX_ABRT) {
++        VI2C_DIAG("VI2C-xfer-abort", ++diag_abort);
++        VI2C_DIAG("VI2C-xfer-abort-src", bus_device.abort_source);
+         handleAbortI2C();
+         return kIOReturnError;
+     }
+--- a/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.hpp	2026-11-29 17:25:41.089388361 -0800
++++ b/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.hpp	2026-11-29 17:25:41.160930953 -0800
+@@ -151,6 +151,11 @@
+     IOLock* i2c_bus_lock = nullptr;
+     bool is_interrupt_registered = false;
+ 
++    UInt32 diag_ok = 0;
++    UInt32 diag_timeout = 0;
++    UInt32 diag_msgerr = 0;
++    UInt32 diag_abort = 0;
++
+     /* Request a 32-bit value property from this service or any parent in the
+      * IOService tree.
+      * @key Property name to lookup in IOService tree.
