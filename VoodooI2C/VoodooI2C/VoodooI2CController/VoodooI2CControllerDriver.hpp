@@ -214,6 +214,10 @@ class EXPORT VoodooI2CControllerDriver : public IOService {
 
     IOReturn prepareTransferI2C(VoodooI2CControllerBusMessage* messages, int* number);
 
+    /* Services the controller without an interrupt (polling fallback) */
+
+    bool pollTransferStatus();
+
     /* Traverses the IOACPIPlane to find children and publishes `VoodooI2CDeviceNub` entries
      * into the IORegistry for matching
      *

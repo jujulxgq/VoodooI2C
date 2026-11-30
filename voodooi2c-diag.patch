@@ -1,0 +1,160 @@
+diff --git a/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.cpp b/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.cpp
+index 3c224e1..cebaa3b 100644
+--- a/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.cpp
++++ b/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CControllerDriver.cpp
+@@ -14,6 +14,10 @@
+ #define writeRegister(X, Y) nub->writeRegister(X, Y)
+ 
+ #define super IOService
++
++/* Diagnostic: publish driver progress on the provider nub so it is visible in ioreg. */
++#define VI2C_DIAG(key, val) do { if (nub) nub->setProperty(key, (UInt64)(val), 32); } while (0)
++
+ OSDefineMetaClassAndStructors(VoodooI2CControllerDriver, IOService);
+ 
+ void VoodooI2CControllerDriver::free() {
+@@ -384,8 +388,14 @@ VoodooI2CControllerDriver* VoodooI2CControllerDriver::probe(IOService* provider,
+ 
+     IOLog("%s::%s Probing controller\n", getName(), bus_device.name);
+ 
++    VI2C_DIAG("VI2C-probe-called", 1);
++
+     reg = readRegister(DW_IC_COMP_TYPE);
+ 
++    VI2C_DIAG("VI2C-comp-type", reg);
++    VI2C_DIAG("VI2C-comp-version", readRegister(DW_IC_COMP_VERSION));
++    VI2C_DIAG("VI2C-ic-con", readRegister(DW_IC_CON));
++
+     if (reg == DW_IC_COMP_TYPE_VALUE) {
+         IOLog("%s::%s Found valid Synopsys component, continuing with initialisation\n", getName(), bus_device.name);
+     } else {
+@@ -399,14 +409,20 @@ VoodooI2CControllerDriver* VoodooI2CControllerDriver::probe(IOService* provider,
+ IOReturn VoodooI2CControllerDriver::publishNubs() {
+     IOLog("%s::%s Publishing device nubs\n", getName(), bus_device.name);
+ 
++    VI2C_DIAG("VI2C-publish-called", 1);
++    UInt32 diag_found = 0, diag_ok = 0, diag_init_fail = 0, diag_start_fail = 0;
++
+     IOService* child;
+     OSIterator* children = nub->controller->physical_device.acpi_device->getChildIterator(gIOACPIPlane);
+ 
+-    if (!children)
++    if (!children) {
++        VI2C_DIAG("VI2C-publish-nochildren", 1);
+         return kIOReturnNoResources;
++    }
+ 
+     while ((child = OSDynamicCast(IOService, children->getNextObject()))) {
+         IOLog("%s::%s Found I2C device: %s\n", getName(), bus_device.name, getMatchedName(child));
++        ++diag_found;
+ 
+         VoodooI2CDeviceNub* device_nub = OSTypeAlloc(VoodooI2CDeviceNub);
+         OSDictionary* child_properties = child->dictionaryWithProperties();
+@@ -415,11 +431,14 @@ IOReturn VoodooI2CControllerDriver::publishNubs() {
+             !device_nub->init(child_properties) ||
+             !device_nub->attach(this, child)) {
+             IOLog("%s::%s Could not initialise nub for %s\n", getName(), bus_device.name, getMatchedName(child));
++            ++diag_init_fail;
+         } else if (!device_nub->start(this)) {
+             device_nub->detach(this);
+             IOLog("%s::%s Could not start nub for %s\n", getName(), bus_device.name, getMatchedName(child));
++            ++diag_start_fail;
+         } else {
+             device_nubs->setObject(device_nub);
++            ++diag_ok;
+         }
+ 
+         OSSafeReleaseNULL(child_properties);
+@@ -427,6 +446,11 @@ IOReturn VoodooI2CControllerDriver::publishNubs() {
+     }
+     children->release();
+ 
++    VI2C_DIAG("VI2C-children-found", diag_found);
++    VI2C_DIAG("VI2C-children-ok", diag_ok);
++    VI2C_DIAG("VI2C-children-init-fail", diag_init_fail);
++    VI2C_DIAG("VI2C-children-start-fail", diag_start_fail);
++
+     return kIOReturnSuccess;
+ }
+ 
+@@ -593,8 +617,10 @@ IOReturn VoodooI2CControllerDriver::setPowerState(unsigned long whichState, IOSe
+ }
+ 
+ bool VoodooI2CControllerDriver::start(IOService* provider) {
++    VI2C_DIAG("VI2C-stage", 0);
+     if (!super::start(provider))
+         return false;
++    VI2C_DIAG("VI2C-stage", 1);
+     i2c_bus_lock = IOLockAlloc();
+     if (!i2c_bus_lock) {
+         IOLog("%s::%s Could not allocate I2C bus lock\n", getName(), bus_device.name);
+@@ -608,6 +634,7 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
+     }
+ 
+     work_loop->retain();
++    VI2C_DIAG("VI2C-stage", 2);
+ 
+     command_gate = IOCommandGate::commandGate(this);
+     if (!command_gate || (work_loop->addEventSource(command_gate) != kIOReturnSuccess)) {
+@@ -615,12 +642,17 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
+         goto exit;
+     }
+ 
++    VI2C_DIAG("VI2C-stage", 3);
+     PMinit();
+     nub->joinPMtree(this);
+     registerPowerDriver(this, VoodooI2CIOPMPowerStates, kVoodooI2CIOPMNumberPowerStates);
++    VI2C_DIAG("VI2C-stage", 4);
+ 
+-    if (getBusConfig() != kIOReturnSuccess)
++    if (getBusConfig() != kIOReturnSuccess) {
++        VI2C_DIAG("VI2C-fail-busconfig", 1);
+         goto exit;
++    }
++    VI2C_DIAG("VI2C-stage", 5);
+ 
+     IOLog("%s::%s Got bus configuration values\n", getName(), bus_device.name);
+ 
+@@ -642,20 +674,25 @@ bool VoodooI2CControllerDriver::start(IOService* provider) {
+ 
+     if (initialiseBus() != kIOReturnSuccess) {
+         IOLog("%s::%s Could not initialise bus\n", getName(), bus_device.name);
++        VI2C_DIAG("VI2C-fail-initbus", 1);
+         return false;
+     }
++    VI2C_DIAG("VI2C-stage", 6);
+ 
+     toggleInterrupts(kVoodooI2CStateOff);
+ 
+     if (startI2CInterrupt() != kIOReturnSuccess) {
++        VI2C_DIAG("VI2C-fail-interrupt", 1);
+         goto exit;
+     }
++    VI2C_DIAG("VI2C-stage", 7);
+ 
+     setProperty("VoodooI2CServices Supported", kOSBooleanTrue);
+ 
+     registerService();
+ 
+     publishNubs();
++    VI2C_DIAG("VI2C-stage", 8);
+ 
+     return true;
+ exit:
+diff --git a/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CPCIController.cpp b/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CPCIController.cpp
+index 65c22cf..26a0169 100644
+--- a/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CPCIController.cpp
++++ b/VoodooI2C/VoodooI2C/VoodooI2CController/VoodooI2CPCIController.cpp
+@@ -105,6 +105,12 @@ bool VoodooI2CPCIController::start(IOService* provider) {
+ 
+     skylakeLPSSResetHack();
+ 
++    /* Diagnostic: expose controller state in ioreg */
++    setProperty("VI2C-pci-cmd", (UInt64)physical_device.pci_device->configRead16(kIOPCIConfigCommand), 32);
++    setProperty("VI2C-pci-bar0", (UInt64)physical_device.pci_device->configRead32(kIOPCIConfigBaseAddress0), 32);
++    setProperty("VI2C-ctl-comp-type", (UInt64)readRegister(0xfc /* DW_IC_COMP_TYPE */), 32);
++    setProperty("VI2C-ctl-lpss-reset", (UInt64)readRegister(LPSS_PRIV + LPSS_PRIV_RESETS), 32);
++
+     if (publishNub() != kIOReturnSuccess) {
+         IOLog("%s::%s Could not publish nub\n", getName(), physical_device.name);
+         return false;
