@@ -282,6 +282,10 @@ VoodooGPIO* VoodooI2CDeviceNub::getGPIOController() {
 }
 
 IOReturn VoodooI2CDeviceNub::getInterruptType(int source, int* interrupt_type) {
+    /* Polling mode: report no interrupt so satellites fall back to their polling timer */
+    if (!has_gpio_interrupts && !has_apic_interrupts)
+        return kIOReturnNoInterrupt;
+
     if (has_gpio_interrupts) {
         return gpio_controller->getInterruptType(gpio_pin, interrupt_type);
     } else {
@@ -315,6 +319,9 @@ IOReturn VoodooI2CDeviceNub::readI2CGated(UInt8* values, UInt16* length) {
 }
 
 IOReturn VoodooI2CDeviceNub::registerInterrupt(int source, OSObject *target, IOInterruptAction handler, void *refcon) {
+    if (!has_gpio_interrupts && !has_apic_interrupts)
+        return kIOReturnNoInterrupt;
+
     if (has_gpio_interrupts) {
         gpio_controller->setInterruptTypeForPin(gpio_pin, gpio_irq);
         return gpio_controller->registerInterrupt(gpio_pin, target, handler, refcon);
