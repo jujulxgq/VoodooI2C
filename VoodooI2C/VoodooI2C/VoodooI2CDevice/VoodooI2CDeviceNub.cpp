@@ -225,10 +225,6 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
 
     setProperty("sclHz", resource_parser.i2c_info.bus_speed, 32);
 
-    // There is actually no way to avoid APIC interrupt if it is valid
-    if (validateAPICInterrupt() == kIOReturnSuccess)
-        return kIOReturnSuccess;
-
     IOPCIDevice *pci_device { nullptr };
 
     pci_device = controller->nub->controller->physical_device.pci_device;
@@ -237,9 +233,13 @@ IOReturn VoodooI2CDeviceNub::getDeviceResources() {
     force_polling = force_polling || ((pci_device != nullptr) && (pci_device->getProperty("force-polling") != nullptr));
 
     if (force_polling) {
-        IOLog("%s::%s Forced polling mode, skipping GPIO interrupts\n", getName(), acpi_device->getName());
+        IOLog("%s::%s Forced polling mode, skipping APIC and GPIO interrupts\n", getName(), acpi_device->getName());
         return kIOReturnSuccess;
     }
+
+    // There is actually no way to avoid APIC interrupt if it is valid
+    if (validateAPICInterrupt() == kIOReturnSuccess)
+        return kIOReturnSuccess;
 
     if (resource_parser.found_gpio_interrupts) {
         IOLog("%s::%s Found valid GPIO interrupts\n", getName(), acpi_device->getName());
